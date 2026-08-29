@@ -1,0 +1,530 @@
+import React, { useState, useRef, useEffect } from "react";
+
+export default function TransactionModal({
+  isOpen,
+  onClose,
+  onAddTransaction,
+}) {
+  const today = new Date().toISOString().split("T")[0];
+
+  const [type, setType] = useState("expense");
+  const [date, setDate] = useState(today);
+  const [categoryInput, setCategoryInput] = useState("");
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+
+  // Mode Edit Kategori (Kelola Hapus/Tambah)
+  const [isEditCategoryMode, setIsEditCategoryMode] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+
+  // Kategori bawaan (diberi proteksi agar tidak terhapus)
+  const defaultCategories = [
+    "Makanan & Minuman",
+    "Belanja",
+    "Transportasi",
+    "Tagihan & Hiburan",
+    "Gaji",
+    "Bonus",
+    "Freelance",
+    "Investasi",
+    "Lainnya",
+  ];
+
+  const [categories, setCategories] = useState({
+    expense: [
+      "Makanan & Minuman",
+      "Belanja",
+      "Transportasi",
+      "Tagihan & Hiburan",
+      "Lainnya",
+    ],
+    income: ["Gaji", "Bonus", "Freelance", "Investasi", "Lainnya"],
+  });
+
+  // State Autocomplete Kategori
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const categoryContainerRef = useRef(null);
+
+  const [sessionTransactions, setSessionTransactions] = useState([]);
+
+  // References kontrol keyboard
+  const categoryInputRef = useRef(null);
+  const titleInputRef = useRef(null);
+  const amountInputRef = useRef(null);
+
+  // Autoclose dropdown jika klik di luar area modal
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (
+        categoryContainerRef.current &&
+        !categoryContainerRef.current.contains(event.target)
+      ) {
+        setIsCategoryOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  if (!isOpen) return null;
+
+  const handleTypeChange = (newType) => {
+    setType(newType);
+    setCategoryInput("");
+    setIsCategoryOpen(false);
+    setIsEditCategoryMode(false);
+  };
+
+  // Filter Kategori Berdasarkan Input
+  const filteredCategories = categories[type].filter((cat) =>
+    cat.toLowerCase().includes(categoryInput.toLowerCase()),
+  );
+
+  // Select Kategori dari Dropdown
+  const selectCategory = (catName) => {
+    setCategoryInput(catName);
+    setIsCategoryOpen(false);
+    if (titleInputRef.current) {
+      titleInputRef.current.focus();
+    }
+  };
+
+  // Handle Simpan Kategori Baru (Mode Edit)
+  const handleSaveNewCategory = (e) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+
+    const formattedCat =
+      newCategoryName.charAt(0).toUpperCase() + newCategoryName.slice(1);
+
+    if (!categories[type].includes(formattedCat)) {
+      setCategories((prev) => ({
+        ...prev,
+        [type]: [...prev[type], formattedCat],
+      }));
+    }
+
+    setCategoryInput(formattedCat);
+    setNewCategoryName("");
+  };
+
+  // Handle Hapus Kategori Spesifik (Mode Edit)
+  const handleDeleteSpecificCategory = (catToDelete) => {
+    const updatedList = categories[type].filter((cat) => cat !== catToDelete);
+
+    setCategories((prev) => ({
+      ...prev,
+      [type]: updatedList,
+    }));
+
+    if (categoryInput === catToDelete) {
+      setCategoryInput("");
+    }
+  };
+
+  // Handle Enter di Kolom Kategori
+  const handleCategoryKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (filteredCategories.length > 0) {
+        selectCategory(filteredCategories[0]);
+      } else if (categoryInput.trim()) {
+        const formattedCat =
+          categoryInput.charAt(0).toUpperCase() + categoryInput.slice(1);
+        if (!categories[type].includes(formattedCat)) {
+          setCategories((prev) => ({
+            ...prev,
+            [type]: [...prev[type], formattedCat],
+          }));
+        }
+        selectCategory(formattedCat);
+      }
+    }
+  };
+
+  // Handle Enter di Kolom Keterangan -> Pindah ke Nominal
+  const handleTitleKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (title.trim() && amountInputRef.current) {
+        amountInputRef.current.focus();
+      }
+    }
+  };
+
+  // Submit Transaksi Single ke Sesi
+  const handleAddSingle = (e) => {
+    e?.preventDefault();
+
+    const finalCategory = categoryInput.trim()
+      ? categoryInput.charAt(0).toUpperCase() + categoryInput.slice(1)
+      : "Lainnya";
+
+    if (!title || !amount || !date) return;
+
+    if (!categories[type].includes(finalCategory)) {
+      setCategories((prev) => ({
+        ...prev,
+        [type]: [...prev[type], finalCategory],
+      }));
+    }
+
+    const newTx = {
+      id: Date.now(),
+      type,
+      date,
+      category: finalCategory,
+      title,
+      amount: Number(amount),
+    };
+
+    onAddTransaction(newTx);
+    setSessionTransactions((prev) => [newTx, ...prev]);
+
+    setTitle("");
+    setAmount("");
+    setCategoryInput("");
+
+    if (titleInputRef.current) {
+      titleInputRef.current.focus();
+    }
+  };
+
+  const handleCloseModal = () => {
+    setTitle("");
+    setAmount("");
+    setCategoryInput("");
+    setIsCategoryOpen(false);
+    setIsEditCategoryMode(false);
+    setSessionTransactions([]);
+    onClose();
+  };
+
+  const totalExpenseSession = sessionTransactions
+    .filter((t) => t.type === "expense")
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  const totalIncomeSession = sessionTransactions
+    .filter((t) => t.type === "income")
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-6 shadow-xl space-y-4 animate-in fade-in zoom-in duration-150 max-h-[90vh] flex flex-col">
+        {/* Header Modal */}
+        <div className="flex justify-between items-center pb-3 border-b border-slate-100 shrink-0">
+          <div>
+            <h3 className="text-base font-bold text-slate-800">
+              Bulk Input Transaksi
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Tekan Enter di tiap kolom untuk pindah otomatis & simpan cepat
+            </p>
+          </div>
+          <button
+            onClick={handleCloseModal}
+            className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Body 2 Kolom */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 overflow-y-auto pr-1">
+          {/* KOLOM KIRI: FORM INPUT */}
+          <form
+            onSubmit={handleAddSingle}
+            className="space-y-3.5 border-b md:border-b-0 md:border-r md:border-slate-100 md:pr-6 pb-4 md:pb-0"
+          >
+            {/* 1. Tipe Transaksi */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">
+                Tipe Transaksi
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTypeChange("expense")}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
+                    type === "expense"
+                      ? "bg-rose-50 border-rose-300 text-rose-700 shadow-sm"
+                      : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  🔴 Pengeluaran
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTypeChange("income")}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
+                    type === "income"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm"
+                      : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  🟢 Pemasukan
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Tanggal Transaksi */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                Tanggal Transaksi
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+              />
+            </div>
+
+            {/* 3. Kategori (Input Text + Fitur Edit Kategori Kembali) */}
+            <div className="relative" ref={categoryContainerRef}>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-slate-600">
+                  Kategori
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditCategoryMode(!isEditCategoryMode);
+                    setIsCategoryOpen(false);
+                  }}
+                  className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700"
+                >
+                  {isEditCategoryMode ? "✓ Selesai Edit" : "✏️ Edit Kategori"}
+                </button>
+              </div>
+
+              {!isEditCategoryMode ? (
+                /* INPUT AUTOCOMPLETE NORMAL */
+                <>
+                  <input
+                    ref={categoryInputRef}
+                    type="text"
+                    placeholder="Pilih atau ketik kategori..."
+                    value={categoryInput}
+                    onFocus={(e) => {
+                      setIsCategoryOpen(true);
+                      e.target.select();
+                    }}
+                    onChange={(e) => {
+                      setCategoryInput(e.target.value);
+                      setIsCategoryOpen(true);
+                    }}
+                    onKeyDown={handleCategoryKeyDown}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium capitalize"
+                  />
+
+                  {/* Popup Suggestion Dropdown */}
+                  {isCategoryOpen && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-40 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
+                      {filteredCategories.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-slate-400 italic">
+                          Kategori baru "{categoryInput}" (Tekan Enter)
+                        </div>
+                      ) : (
+                        filteredCategories.map((cat, idx) => (
+                          <div
+                            key={idx}
+                            onClick={() => selectCategory(cat)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                              categoryInput.toLowerCase() === cat.toLowerCase()
+                                ? "bg-emerald-50 text-emerald-700 font-bold"
+                                : "hover:bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            {cat}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                /* PANEL EDIT KATEGORI (TAMBAH & HAPUS) */
+                <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl space-y-3 mt-1">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="text"
+                      placeholder="Kategori baru..."
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-800 focus:outline-none capitalize"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveNewCategory}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm"
+                    >
+                      + Tambah
+                    </button>
+                  </div>
+
+                  <div className="max-h-28 overflow-y-auto space-y-1.5 pt-1 border-t border-slate-200/80">
+                    {categories[type].map((cat, idx) => {
+                      const isDefault = defaultCategories.includes(cat);
+                      return (
+                        <div
+                          key={idx}
+                          className="flex justify-between items-center bg-white px-2.5 py-1 rounded-lg border border-slate-100 text-xs"
+                        >
+                          <span className="text-slate-700 font-medium">
+                            {cat}
+                          </span>
+                          {!isDefault ? (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSpecificCategory(cat)}
+                              className="text-rose-500 hover:text-rose-700 font-bold text-xs"
+                              title="Hapus kategori ini"
+                            >
+                              ✕
+                            </button>
+                          ) : (
+                            <span className="text-[9px] text-slate-300 italic">
+                              Default
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 4. Keterangan */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                Keterangan
+              </label>
+              <input
+                ref={titleInputRef}
+                type="text"
+                placeholder={
+                  type === "expense"
+                    ? "Misal: Beli Kopi Gayo"
+                    : "Misal: Gaji Bulanan"
+                }
+                value={title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const capitalized =
+                    val.charAt(0).toUpperCase() + val.slice(1);
+                  setTitle(capitalized);
+                }}
+                onKeyDown={handleTitleKeyDown}
+                className="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            {/* 5. Nominal */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                Nominal (Rp)
+              </label>
+              <input
+                ref={amountInputRef}
+                type="number"
+                placeholder="25000"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+              />
+            </div>
+
+            {/* Tombol Input */}
+            <div className="pt-2">
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center justify-center space-x-1"
+              >
+                <span>+ Simpan ke Daftar Sesi (Enter)</span>
+              </button>
+            </div>
+          </form>
+
+          {/* KOLOM KANAN: UNIFIED LIST PREVIEW */}
+          <div className="flex flex-col justify-between space-y-3 min-h-[300px]">
+            <div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
+                <span className="text-xs font-bold text-slate-700">
+                  Daftar Input Sesi Ini
+                </span>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  {sessionTransactions.length} item
+                </span>
+              </div>
+
+              <div className="max-h-[250px] overflow-y-auto space-y-2 pr-1">
+                {sessionTransactions.length === 0 ? (
+                  <div className="text-center py-12 text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
+                    Belum ada transaksi di-input pada sesi ini.
+                  </div>
+                ) : (
+                  sessionTransactions.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex justify-between items-center p-2.5 bg-slate-50 border border-slate-200/60 rounded-xl text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-800">{item.title}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {item.category} • {item.date}
+                        </p>
+                      </div>
+                      <span
+                        className={`font-extrabold ${
+                          item.type === "expense"
+                            ? "text-rose-600"
+                            : "text-emerald-600"
+                        }`}
+                      >
+                        {item.type === "expense" ? "-" : "+"} Rp{" "}
+                        {item.amount.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* GRAND TOTAL SESI */}
+            <div className="bg-slate-900 text-white p-3.5 rounded-xl space-y-1.5 shrink-0 mt-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-400">
+                  Total Pengeluaran (Sesi Ini):
+                </span>
+                <span className="font-bold text-rose-400">
+                  - Rp {totalExpenseSession.toLocaleString("id-ID")}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-xs border-t border-slate-800 pt-1.5">
+                <span className="text-slate-400">
+                  Total Pemasukan (Sesi Ini):
+                </span>
+                <span className="font-bold text-emerald-400">
+                  + Rp {totalIncomeSession.toLocaleString("id-ID")}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Modal Action */}
+        <div className="flex justify-end pt-3 border-t border-slate-100 shrink-0">
+          <button
+            type="button"
+            onClick={handleCloseModal}
+            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm transition-all"
+          >
+            Selesai & Tutup Modal
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
