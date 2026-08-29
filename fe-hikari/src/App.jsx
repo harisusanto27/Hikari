@@ -9,17 +9,18 @@ import AnnualReport from "./components/AnnualReport";
 import TransactionHistory from "./components/TransactionHistory";
 import TransactionModal from "./components/TransactionModal";
 import { supabase } from "./config/supabase";
+import API from "./api/axios";
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [customCategories, setCustomCategories] = useState([]);
   const location = useLocation();
 
   // Cek Autentikasi (LocalStorage & Sesi Supabase Google OAuth)
   useEffect(() => {
     const checkAuth = async () => {
-      // 1. Cek sesi dari LocalStorage terlebih dahulu
       const savedUser = localStorage.getItem("user");
       const token = localStorage.getItem("token");
 
@@ -33,7 +34,6 @@ export default function App() {
         }
       }
 
-      // 2. Jika tidak ada di local, cek sesi dari Supabase (setelah redirect Google OAuth)
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -48,11 +48,30 @@ export default function App() {
     checkAuth();
   }, []);
 
+  // Fetch Kategori Custom HANYA SETELAH USER TERAUTENTIKASI (user != null)
+  const fetchCategories = async () => {
+    if (!user) return;
+    try {
+      const res = await API.get("/api/categories");
+      const list = res.data?.data || res.data || [];
+      setCustomCategories(list);
+    } catch (err) {
+      console.error("Gagal mengambil kategori kustom:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchCategories();
+    }
+  }, [user]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
+    setCustomCategories([]);
   };
 
   useEffect(() => {
@@ -141,7 +160,6 @@ export default function App() {
     return <Login onLoginSuccess={(userData) => setUser(userData)} />;
   }
 
-  // Mengambil nama depan dari Google OAuth metadata (full_name / name), fallback ke email prefix
   const displayName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.user_metadata?.name?.split(" ")[0] ||
@@ -201,6 +219,8 @@ export default function App() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onAddTransaction={handleAddTransaction}
+        customCategories={customCategories}
+        refreshCategories={fetchCategories}
       />
     </div>
   );

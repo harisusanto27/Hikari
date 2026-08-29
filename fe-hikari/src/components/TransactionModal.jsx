@@ -1,10 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import API from "../api/axios";
 
 export default function TransactionModal({
   isOpen,
   onClose,
   onAddTransaction,
+  customCategories = [],
+  refreshCategories,
 }) {
   const today = new Date().toISOString().split("T")[0];
 
@@ -12,12 +14,9 @@ export default function TransactionModal({
   const [date, setDate] = useState(today);
 
   const [categoryInput, setCategoryInput] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
-
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
 
-  // Mode Edit Kategori
   const [isEditCategoryMode, setIsEditCategoryMode] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
 
@@ -33,7 +32,7 @@ export default function TransactionModal({
     income: ["Gaji", "Bonus", "Freelance", "Investasi", "Lainnya"],
   };
 
-  // Helper Format Kapitalisasi
+  // Helper Format Kapitalisasi (Setiap kata diawali huruf kapital)
   const formatCategoryName = (str) => {
     if (!str || !str.trim()) return "";
     return str
@@ -44,70 +43,28 @@ export default function TransactionModal({
       .join(" ");
   };
 
-  // Inisialisasi State Langsung dari LocalStorage agar Instan saat Modal Dibuka Pertama Kali
-  const [categories, setCategories] = useState(() => {
-    const saved = localStorage.getItem("hikari_custom_categories");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return {
-          expense: Array.from(
-            new Set([...defaultCategories.expense, ...(parsed.expense || [])])
-          ),
-          income: Array.from(
-            new Set([...defaultCategories.income, ...(parsed.income || [])])
-          ),
-        };
-      } catch (e) {
-        return defaultCategories;
-      }
-    }
-    return defaultCategories;
-  });
+  // Gabungkan Kategori Default & Kategori Custom dari Props App.jsx secara Instan
+  const customExpense = customCategories
+    .filter((c) => c.type === "expense")
+    .map((c) => formatCategoryName(c.name));
 
-  // Fetch Kategori dari DB Supabase & Simpan ke LocalStorage
-  const fetchCustomCategories = useCallback(async () => {
-    try {
-      const res = await API.get("/api/categories");
-      const dbCategories = res.data?.data || res.data || [];
+  const customIncome = customCategories
+    .filter((c) => c.type === "income")
+    .map((c) => formatCategoryName(c.name));
 
-      const customExpense = dbCategories
-        .filter((c) => c.type === "expense")
-        .map((c) => formatCategoryName(c.name));
+  const categories = {
+    expense: Array.from(
+      new Set([...defaultCategories.expense, ...customExpense])
+    ),
+    income: Array.from(
+      new Set([...defaultCategories.income, ...customIncome])
+    ),
+  };
 
-      const customIncome = dbCategories
-        .filter((c) => c.type === "income")
-        .map((c) => formatCategoryName(c.name));
-
-      const updated = {
-        expense: Array.from(
-          new Set([...defaultCategories.expense, ...customExpense])
-        ),
-        income: Array.from(
-          new Set([...defaultCategories.income, ...customIncome])
-        ),
-      };
-
-      setCategories(updated);
-      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
-    } catch (err) {
-      console.error("Gagal mengambil kategori kustom dari DB:", err);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchCustomCategories();
-    }
-  }, [isOpen, fetchCustomCategories]);
-
-  // State Autocomplete Kategori
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
-  const categoryContainerRef = useRef(null);
-
   const [sessionTransactions, setSessionTransactions] = useState([]);
 
-  // References kontrol keyboard
+  const categoryContainerRef = useRef(null);
   const categoryInputRef = useRef(null);
   const titleInputRef = useRef(null);
   const amountInputRef = useRef(null);
@@ -131,102 +88,75 @@ export default function TransactionModal({
   const handleTypeChange = (newType) => {
     setType(newType);
     setCategoryInput("");
-    setSearchTerm("");
     setIsCategoryOpen(false);
     setIsEditCategoryMode(false);
   };
 
-  // Filter Kategori Berdasarkan searchTerm
-  const filteredCategories = categories[type].filter((cat) =>
-    cat.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter Kategori Berdasarkan Input
+  const filteredCategories = categories[type].filter((cat) => {
+    if (!categoryInput.trim()) return true;
+    return cat.toLowerCase().includes(categoryInput.toLowerCase());
+  });
 
   // Select Kategori dari Dropdown
   const selectCategory = (catName) => {
     setCategoryInput(catName);
-    setSearchTerm("");
     setIsCategoryOpen(false);
     if (titleInputRef.current) {
       titleInputRef.current.focus();
     }
   };
 
-  // Simpan Kategori Baru ke State, LocalStorage, & DB
-  const saveCategoryToDB = async (rawCatName) => {
-    if (!rawCatName || !rawCatName.trim()) return "";
+  // Tambah Kategori Baru ke Backend & Refresh State Parent (App.jsx)
+  const handleAddNewCategory = async (rawName) => {
+    if (!rawName || !rawName.trim()) return "";
 
-    const formattedCat = formatCategoryName(rawCatName);
-
-    setCategories((prev) => {
-      const exists = prev[type].some(
-        (c) => c.toLowerCase() === formattedCat.toLowerCase()
-      );
-      if (exists) return prev;
-      const updated = {
-        ...prev,
-        [type]: [...prev[type], formattedCat],
-      };
-      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
-      return updated;
-    });
+    const formatted = formatCategoryName(rawName);
 
     try {
       await API.post("/api/categories", {
-        name: formattedCat,
+        name: formatted,
         type: type,
       });
-      fetchCustomCategories();
+      if (refreshCategories) await refreshCategories();
     } catch (err) {
-      console.error("Gagal menyimpan kategori ke DB:", err);
+      console.error("Gagal simpan kategori ke DB:", err);
     }
 
-    return formattedCat;
+    return formatted;
   };
 
-  // Handle Hapus Kategori Spesifik (Mode Edit)
-  const handleDeleteSpecificCategory = async (catToDelete) => {
-    setCategories((prev) => {
-      const updated = {
-        ...prev,
-        [type]: prev[type].filter(
-          (cat) => cat.toLowerCase() !== catToDelete.toLowerCase()
-        ),
-      };
-      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
-      return updated;
-    });
-
+  // Hapus Kategori Spesifik dari Backend & Refresh State Parent
+  const handleDeleteCategory = async (catToDelete) => {
     if (categoryInput.toLowerCase() === catToDelete.toLowerCase()) {
       setCategoryInput("");
     }
 
     try {
       await API.delete(`/api/categories/${encodeURIComponent(catToDelete)}`);
-      fetchCustomCategories();
+      if (refreshCategories) await refreshCategories();
     } catch (err) {
-      console.error("Gagal menghapus kategori dari DB:", err);
+      console.error("Gagal delete kategori di DB:", err);
     }
-  };
-
-  // Handle Simpan Kategori Baru dari Mode Edit
-  const handleSaveNewCategoryMode = async (e) => {
-    e?.preventDefault();
-    if (!newCategoryName.trim()) return;
-
-    const formattedCat = await saveCategoryToDB(newCategoryName);
-    selectCategory(formattedCat);
-    setNewCategoryName("");
   };
 
   // Handle Enter di Kolom Kategori
   const handleCategoryKeyDown = async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (filteredCategories.length > 0) {
-        selectCategory(filteredCategories[0]);
+      if (filteredCategories.length > 0 && categoryInput.trim()) {
+        const match = filteredCategories.find(
+          (c) => c.toLowerCase() === categoryInput.toLowerCase()
+        );
+        if (match) {
+          selectCategory(match);
+        } else {
+          const saved = await handleAddNewCategory(categoryInput);
+          selectCategory(saved);
+        }
       } else if (categoryInput.trim()) {
-        const savedCat = await saveCategoryToDB(categoryInput);
-        selectCategory(savedCat);
+        const saved = await handleAddNewCategory(categoryInput);
+        selectCategory(saved);
       }
     }
   };
@@ -247,8 +177,8 @@ export default function TransactionModal({
 
     if (!title || !amount || !date) return;
 
-    const inputCategory = categoryInput.trim() ? categoryInput : "Lainnya";
-    const finalCategory = await saveCategoryToDB(inputCategory);
+    const selectedCat = categoryInput.trim() ? categoryInput : "Lainnya";
+    const finalCategory = await handleAddNewCategory(selectedCat);
 
     const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
 
@@ -283,14 +213,13 @@ export default function TransactionModal({
       setTitle("");
       setAmount("");
       setCategoryInput("");
-      setSearchTerm("");
 
       if (titleInputRef.current) {
         titleInputRef.current.focus();
       }
     } catch (error) {
-      console.error("Gagal menyimpan transaksi ke database:", error);
-      alert("Gagal menyimpan transaksi. Silakan cek koneksi/backend!");
+      console.error("Gagal simpan transaksi:", error);
+      alert("Gagal menyimpan transaksi!");
     }
   };
 
@@ -298,7 +227,6 @@ export default function TransactionModal({
     setTitle("");
     setAmount("");
     setCategoryInput("");
-    setSearchTerm("");
     setIsCategoryOpen(false);
     setIsEditCategoryMode(false);
     setSessionTransactions([]);
@@ -315,7 +243,7 @@ export default function TransactionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-6 shadow-xl space-y-4 animate-in fade-in zoom-in duration-150 max-h-[90vh] flex flex-col">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
         {/* Header Modal */}
         <div className="flex justify-between items-center pb-3 border-b border-slate-100 shrink-0">
           <div>
@@ -338,10 +266,7 @@ export default function TransactionModal({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 overflow-y-auto pr-1">
           {/* KOLOM KIRI: FORM INPUT */}
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleAddSingle(e);
-            }}
+            onSubmit={handleAddSingle}
             className="space-y-3.5 border-b md:border-b-0 md:border-r md:border-slate-100 md:pr-6 pb-4 md:pb-0"
           >
             {/* 1. Tipe Transaksi */}
@@ -413,14 +338,9 @@ export default function TransactionModal({
                     type="text"
                     placeholder="Pilih atau ketik kategori..."
                     value={categoryInput}
-                    onFocus={() => {
-                      setSearchTerm("");
-                      setIsCategoryOpen(true);
-                    }}
+                    onFocus={() => setIsCategoryOpen(true)}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setCategoryInput(val);
-                      setSearchTerm(val);
+                      setCategoryInput(e.target.value);
                       setIsCategoryOpen(true);
                     }}
                     onKeyDown={handleCategoryKeyDown}
@@ -428,11 +348,11 @@ export default function TransactionModal({
                   />
 
                   {isCategoryOpen && (
-                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-40 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-40 overflow-y-auto space-y-0.5">
                       {filteredCategories.length === 0 ? (
                         <div
                           onClick={async () => {
-                            const saved = await saveCategoryToDB(categoryInput);
+                            const saved = await handleAddNewCategory(categoryInput);
                             selectCategory(saved);
                           }}
                           className="px-3 py-2 text-xs text-emerald-600 font-bold hover:bg-emerald-50 cursor-pointer rounded-lg"
@@ -469,7 +389,12 @@ export default function TransactionModal({
                     />
                     <button
                       type="button"
-                      onClick={handleSaveNewCategoryMode}
+                      onClick={async () => {
+                        if (!newCategoryName.trim()) return;
+                        const saved = await handleAddNewCategory(newCategoryName);
+                        selectCategory(saved);
+                        setNewCategoryName("");
+                      }}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm"
                     >
                       + Tambah
@@ -492,7 +417,7 @@ export default function TransactionModal({
                           {!isDefault ? (
                             <button
                               type="button"
-                              onClick={() => handleDeleteSpecificCategory(cat)}
+                              onClick={() => handleDeleteCategory(cat)}
                               className="text-rose-500 hover:text-rose-700 font-bold text-xs"
                               title="Hapus kategori ini"
                             >
@@ -555,7 +480,7 @@ export default function TransactionModal({
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center justify-center space-x-1"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center space-x-1"
               >
                 <span>+ Simpan ke Daftar Sesi (Enter)</span>
               </button>
@@ -631,12 +556,12 @@ export default function TransactionModal({
           </div>
         </div>
 
-        {/* Footer Modal Action */}
+        {/* Footer */}
         <div className="flex justify-end pt-3 border-t border-slate-100 shrink-0">
           <button
             type="button"
             onClick={handleCloseModal}
-            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm transition-all"
+            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm"
           >
             Selesai & Tutup Modal
           </button>
