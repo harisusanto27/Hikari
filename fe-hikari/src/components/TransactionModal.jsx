@@ -14,7 +14,7 @@ export default function TransactionModal({
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
 
-  // Mode Edit Kategori (Kelola Hapus/Tambah)
+  // Mode Edit Kategori
   const [isEditCategoryMode, setIsEditCategoryMode] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
 
@@ -32,7 +32,7 @@ export default function TransactionModal({
 
   const [categories, setCategories] = useState(defaultCategories);
 
-  // Load Kategori dari Database Supabase via Backend saat Modal dibuka
+  // Load Kategori dari Database Supabase saat Modal dibuka
   useEffect(() => {
     if (!isOpen) return;
 
@@ -58,10 +58,7 @@ export default function TransactionModal({
           ),
         });
       } catch (err) {
-        console.error(
-          "Gagal mengambil kategori kustom dari DB, menggunakan default:",
-          err,
-        );
+        console.error("Gagal mengambil kategori kustom dari DB:", err);
       }
     };
 
@@ -116,15 +113,27 @@ export default function TransactionModal({
     }
   };
 
-  // Handle Simpan Kategori Baru ke Database
-  const handleSaveNewCategory = async (e) => {
-    e?.preventDefault();
-    if (!newCategoryName.trim()) return;
+  // Helper fungsi untuk menyimpan kategori baru ke DB & State secara instan
+  const saveCategoryToDBAndState = async (catName) => {
+    if (!catName || !catName.trim()) return catName;
 
     const formattedCat =
-      newCategoryName.charAt(0).toUpperCase() + newCategoryName.slice(1);
+      catName.trim().charAt(0).toUpperCase() + catName.trim().slice(1);
 
-    if (!categories[type].includes(formattedCat)) {
+    // Cek di state terbaru
+    let isAlreadyExist = false;
+    setCategories((prev) => {
+      if (prev[type].includes(formattedCat)) {
+        isAlreadyExist = true;
+        return prev;
+      }
+      return {
+        ...prev,
+        [type]: [...prev[type], formattedCat],
+      };
+    });
+
+    if (!isAlreadyExist) {
       try {
         await API.post("/api/categories", {
           name: formattedCat,
@@ -133,31 +142,31 @@ export default function TransactionModal({
       } catch (err) {
         console.error("Gagal menyimpan kategori ke DB:", err);
       }
-
-      setCategories((prev) => ({
-        ...prev,
-        [type]: [...prev[type], formattedCat],
-      }));
     }
 
+    return formattedCat;
+  };
+
+  // Handle Simpan Kategori Baru dari Mode Edit
+  const handleSaveNewCategoryMode = async (e) => {
+    e?.preventDefault();
+    if (!newCategoryName.trim()) return;
+
+    const formattedCat = await saveCategoryToDBAndState(newCategoryName);
     setCategoryInput(formattedCat);
     setNewCategoryName("");
+    setIsCategoryOpen(false);
   };
 
   // Handle Enter di Kolom Kategori
-  const handleCategoryKeyDown = (e) => {
+  const handleCategoryKeyDown = async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       if (filteredCategories.length > 0) {
         selectCategory(filteredCategories[0]);
       } else if (categoryInput.trim()) {
-        const formattedCat =
-          categoryInput.charAt(0).toUpperCase() + categoryInput.slice(1);
-        if (!categories[type].includes(formattedCat)) {
-          handleSaveNewCategory();
-        } else {
-          selectCategory(formattedCat);
-        }
+        const savedCat = await saveCategoryToDBAndState(categoryInput);
+        selectCategory(savedCat);
       }
     }
   };
@@ -176,28 +185,12 @@ export default function TransactionModal({
   const handleAddSingle = async (e) => {
     e?.preventDefault();
 
-    const finalCategory = categoryInput.trim()
-      ? categoryInput.charAt(0).toUpperCase() + categoryInput.slice(1)
-      : "Lainnya";
-
     if (!title || !amount || !date) return;
 
-    // Jika kategori baru, otomatis simpan ke database
-    if (!categories[type].includes(finalCategory)) {
-      try {
-        await API.post("/api/categories", {
-          name: finalCategory,
-          type: type,
-        });
-      } catch (err) {
-        console.error("Gagal simpan kategori baru:", err);
-      }
+    const inputCategory = categoryInput.trim() ? categoryInput : "Lainnya";
 
-      setCategories((prev) => ({
-        ...prev,
-        [type]: [...prev[type], finalCategory],
-      }));
-    }
+    // Simpan dulu kategorinya jika belum ada di database
+    const finalCategory = await saveCategoryToDBAndState(inputCategory);
 
     const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
 
@@ -378,8 +371,15 @@ export default function TransactionModal({
                   {isCategoryOpen && (
                     <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-40 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
                       {filteredCategories.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-slate-400 italic">
-                          Kategori baru "{categoryInput}" (Tekan Enter)
+                        <div
+                          onClick={async () => {
+                            const saved =
+                              await saveCategoryToDBAndState(categoryInput);
+                            selectCategory(saved);
+                          }}
+                          className="px-3 py-2 text-xs text-emerald-600 font-bold hover:bg-emerald-50 cursor-pointer rounded-lg"
+                        >
+                          + Tambah kategori "{categoryInput}"
                         </div>
                       ) : (
                         filteredCategories.map((cat, idx) => (
@@ -411,7 +411,7 @@ export default function TransactionModal({
                     />
                     <button
                       type="button"
-                      onClick={handleSaveNewCategory}
+                      onClick={handleSaveNewCategoryMode}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm"
                     >
                       + Tambah

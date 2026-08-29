@@ -37,4 +37,26 @@ router.post("/", verifyToken, async (req, res) => {
   }
 });
 
+// DELETE /api/categories/:name - Hapus kategori kustom berdasarkan nama
+router.delete("/:name", verifyToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { name } = req.params;
+
+    const { error } = await supabase
+      .from("categories")
+      .delete()
+      .eq("user_id", userId)
+      .eq("name", name);
+
+    if (error) throw error;
+    return res.json({
+      status: "Success",
+      message: "Kategori berhasil dihapus",
+    });
+  } catch (err) {
+    return res.status(500).json({ status: "Error", message: err.message });
+  }
+});
+
 module.exports = router;
