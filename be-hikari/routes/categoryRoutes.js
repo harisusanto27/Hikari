@@ -3,7 +3,7 @@ const router = express.Router();
 const supabase = require("../config/supabase");
 const verifyToken = require("../middleware/verifyToken");
 
-// GET /api/categories - Ambil semua kategori kustom milik user
+// GET /api/categories
 router.get("/", verifyToken, async (req, res) => {
   try {
     const userId = req.user.id;
@@ -13,13 +13,13 @@ router.get("/", verifyToken, async (req, res) => {
       .eq("user_id", userId);
 
     if (error) throw error;
-    res.json({ status: "Success", data });
+    return res.json({ status: "Success", data });
   } catch (err) {
-    res.status(500).json({ status: "Error", message: err.message });
+    return res.status(500).json({ status: "Error", message: err.message });
   }
 });
 
-// POST /api/categories - Simpan kategori kustom baru
+// POST /api/categories
 router.post("/", verifyToken, async (req, res) => {
   try {
     const userId = req.user.id;
@@ -31,9 +31,9 @@ router.post("/", verifyToken, async (req, res) => {
       .select();
 
     if (error) throw error;
-    res.json({ status: "Success", data: data[0] });
+    return res.json({ status: "Success", data: data[0] });
   } catch (err) {
-    res.status(500).json({ status: "Error", message: err.message });
+    return res.status(500).json({ status: "Error", message: err.message });
   }
 });
 
