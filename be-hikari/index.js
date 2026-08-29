@@ -9,8 +9,17 @@ const categoryRoutes = require("./routes/categoryRoutes");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Konfigurasi CORS Komprehensif (Mengatasi Isu Preflight di Vercel)
+const corsOptions = {
+  origin: "*", // Mengizinkan domain apapun (termasuk localhost & Vercel FE)
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true,
+};
+
 // Middleware
-app.use(cors());
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions)); // Handle preflight OPTIONS request
 app.use(express.json());
 
 // Routes
@@ -23,8 +32,11 @@ app.get("/", (req, res) => {
   res.json({ message: "Hikari Finance Backend Running Ready!" });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server Hikari running di http://localhost:${PORT}`);
-});
+// Jalankan Server Lokal (Hanya di Environment Non-Vercel)
+if (process.env.NODE_ENV !== "production") {
+  app.listen(PORT, () => {
+    console.log(`Server Hikari running di http://localhost:${PORT}`);
+  });
+}
 
 module.exports = app;
