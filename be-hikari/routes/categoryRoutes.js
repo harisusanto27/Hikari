@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const supabase = require("../config/supabase");
-const verifyToken = require("../middleware/verifyToken");
+const verifyToken = require("../middleware/authMiddleware"); // atau samakan dengan yang ada di transactionRoutes.js
 
 // GET /api/categories
 router.get("/", verifyToken, async (req, res) => {
