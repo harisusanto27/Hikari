@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import API from "../api/axios";
 
 export default function TransactionModal({
@@ -10,7 +10,10 @@ export default function TransactionModal({
 
   const [type, setType] = useState("expense");
   const [date, setDate] = useState(today);
+
   const [categoryInput, setCategoryInput] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
 
@@ -30,40 +33,73 @@ export default function TransactionModal({
     income: ["Gaji", "Bonus", "Freelance", "Investasi", "Lainnya"],
   };
 
-  const [categories, setCategories] = useState(defaultCategories);
+  // Helper Format Kapitalisasi
+  const formatCategoryName = (str) => {
+    if (!str || !str.trim()) return "";
+    return str
+      .trim()
+      .toLowerCase()
+      .split(" ")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+  };
 
-  // Load Kategori dari Database Supabase saat Modal dibuka
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const fetchCustomCategories = async () => {
+  // Inisialisasi State Langsung dari LocalStorage agar Instan saat Modal Dibuka Pertama Kali
+  const [categories, setCategories] = useState(() => {
+    const saved = localStorage.getItem("hikari_custom_categories");
+    if (saved) {
       try {
-        const res = await API.get("/api/categories");
-        const dbCategories = res.data?.data || res.data || [];
-
-        const customExpense = dbCategories
-          .filter((c) => c.type === "expense")
-          .map((c) => c.name);
-
-        const customIncome = dbCategories
-          .filter((c) => c.type === "income")
-          .map((c) => c.name);
-
-        setCategories({
+        const parsed = JSON.parse(saved);
+        return {
           expense: Array.from(
-            new Set([...defaultCategories.expense, ...customExpense]),
+            new Set([...defaultCategories.expense, ...(parsed.expense || [])])
           ),
           income: Array.from(
-            new Set([...defaultCategories.income, ...customIncome]),
+            new Set([...defaultCategories.income, ...(parsed.income || [])])
           ),
-        });
-      } catch (err) {
-        console.error("Gagal mengambil kategori kustom dari DB:", err);
+        };
+      } catch (e) {
+        return defaultCategories;
       }
-    };
+    }
+    return defaultCategories;
+  });
 
-    fetchCustomCategories();
-  }, [isOpen]);
+  // Fetch Kategori dari DB Supabase & Simpan ke LocalStorage
+  const fetchCustomCategories = useCallback(async () => {
+    try {
+      const res = await API.get("/api/categories");
+      const dbCategories = res.data?.data || res.data || [];
+
+      const customExpense = dbCategories
+        .filter((c) => c.type === "expense")
+        .map((c) => formatCategoryName(c.name));
+
+      const customIncome = dbCategories
+        .filter((c) => c.type === "income")
+        .map((c) => formatCategoryName(c.name));
+
+      const updated = {
+        expense: Array.from(
+          new Set([...defaultCategories.expense, ...customExpense])
+        ),
+        income: Array.from(
+          new Set([...defaultCategories.income, ...customIncome])
+        ),
+      };
+
+      setCategories(updated);
+      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
+    } catch (err) {
+      console.error("Gagal mengambil kategori kustom dari DB:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchCustomCategories();
+    }
+  }, [isOpen, fetchCustomCategories]);
 
   // State Autocomplete Kategori
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
@@ -95,56 +131,81 @@ export default function TransactionModal({
   const handleTypeChange = (newType) => {
     setType(newType);
     setCategoryInput("");
+    setSearchTerm("");
     setIsCategoryOpen(false);
     setIsEditCategoryMode(false);
   };
 
-  // Filter Kategori Berdasarkan Input
+  // Filter Kategori Berdasarkan searchTerm
   const filteredCategories = categories[type].filter((cat) =>
-    cat.toLowerCase().includes(categoryInput.toLowerCase()),
+    cat.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   // Select Kategori dari Dropdown
   const selectCategory = (catName) => {
     setCategoryInput(catName);
+    setSearchTerm("");
     setIsCategoryOpen(false);
     if (titleInputRef.current) {
       titleInputRef.current.focus();
     }
   };
 
-  // Helper fungsi untuk menyimpan kategori baru ke DB & State secara instan
-  const saveCategoryToDBAndState = async (catName) => {
-    if (!catName || !catName.trim()) return catName;
+  // Simpan Kategori Baru ke State, LocalStorage, & DB
+  const saveCategoryToDB = async (rawCatName) => {
+    if (!rawCatName || !rawCatName.trim()) return "";
 
-    const formattedCat =
-      catName.trim().charAt(0).toUpperCase() + catName.trim().slice(1);
+    const formattedCat = formatCategoryName(rawCatName);
 
-    // Cek di state terbaru
-    let isAlreadyExist = false;
     setCategories((prev) => {
-      if (prev[type].includes(formattedCat)) {
-        isAlreadyExist = true;
-        return prev;
-      }
-      return {
+      const exists = prev[type].some(
+        (c) => c.toLowerCase() === formattedCat.toLowerCase()
+      );
+      if (exists) return prev;
+      const updated = {
         ...prev,
         [type]: [...prev[type], formattedCat],
       };
+      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
+      return updated;
     });
 
-    if (!isAlreadyExist) {
-      try {
-        await API.post("/api/categories", {
-          name: formattedCat,
-          type: type,
-        });
-      } catch (err) {
-        console.error("Gagal menyimpan kategori ke DB:", err);
-      }
+    try {
+      await API.post("/api/categories", {
+        name: formattedCat,
+        type: type,
+      });
+      fetchCustomCategories();
+    } catch (err) {
+      console.error("Gagal menyimpan kategori ke DB:", err);
     }
 
     return formattedCat;
+  };
+
+  // Handle Hapus Kategori Spesifik (Mode Edit)
+  const handleDeleteSpecificCategory = async (catToDelete) => {
+    setCategories((prev) => {
+      const updated = {
+        ...prev,
+        [type]: prev[type].filter(
+          (cat) => cat.toLowerCase() !== catToDelete.toLowerCase()
+        ),
+      };
+      localStorage.setItem("hikari_custom_categories", JSON.stringify(updated));
+      return updated;
+    });
+
+    if (categoryInput.toLowerCase() === catToDelete.toLowerCase()) {
+      setCategoryInput("");
+    }
+
+    try {
+      await API.delete(`/api/categories/${encodeURIComponent(catToDelete)}`);
+      fetchCustomCategories();
+    } catch (err) {
+      console.error("Gagal menghapus kategori dari DB:", err);
+    }
   };
 
   // Handle Simpan Kategori Baru dari Mode Edit
@@ -152,10 +213,9 @@ export default function TransactionModal({
     e?.preventDefault();
     if (!newCategoryName.trim()) return;
 
-    const formattedCat = await saveCategoryToDBAndState(newCategoryName);
-    setCategoryInput(formattedCat);
+    const formattedCat = await saveCategoryToDB(newCategoryName);
+    selectCategory(formattedCat);
     setNewCategoryName("");
-    setIsCategoryOpen(false);
   };
 
   // Handle Enter di Kolom Kategori
@@ -165,7 +225,7 @@ export default function TransactionModal({
       if (filteredCategories.length > 0) {
         selectCategory(filteredCategories[0]);
       } else if (categoryInput.trim()) {
-        const savedCat = await saveCategoryToDBAndState(categoryInput);
+        const savedCat = await saveCategoryToDB(categoryInput);
         selectCategory(savedCat);
       }
     }
@@ -188,9 +248,7 @@ export default function TransactionModal({
     if (!title || !amount || !date) return;
 
     const inputCategory = categoryInput.trim() ? categoryInput : "Lainnya";
-
-    // Simpan dulu kategorinya jika belum ada di database
-    const finalCategory = await saveCategoryToDBAndState(inputCategory);
+    const finalCategory = await saveCategoryToDB(inputCategory);
 
     const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
 
@@ -207,10 +265,7 @@ export default function TransactionModal({
       const response = await API.post("/api/transactions", newTx);
 
       const responseData =
-        response.data?.data ||
-        response.data?.transaction ||
-        response.data ||
-        {};
+        response.data?.data || response.data?.transaction || response.data || {};
 
       const savedTx = {
         ...newTx,
@@ -228,6 +283,7 @@ export default function TransactionModal({
       setTitle("");
       setAmount("");
       setCategoryInput("");
+      setSearchTerm("");
 
       if (titleInputRef.current) {
         titleInputRef.current.focus();
@@ -242,6 +298,7 @@ export default function TransactionModal({
     setTitle("");
     setAmount("");
     setCategoryInput("");
+    setSearchTerm("");
     setIsCategoryOpen(false);
     setIsEditCategoryMode(false);
     setSessionTransactions([]);
@@ -356,12 +413,14 @@ export default function TransactionModal({
                     type="text"
                     placeholder="Pilih atau ketik kategori..."
                     value={categoryInput}
-                    onFocus={(e) => {
+                    onFocus={() => {
+                      setSearchTerm("");
                       setIsCategoryOpen(true);
-                      e.target.select();
                     }}
                     onChange={(e) => {
-                      setCategoryInput(e.target.value);
+                      const val = e.target.value;
+                      setCategoryInput(val);
+                      setSearchTerm(val);
                       setIsCategoryOpen(true);
                     }}
                     onKeyDown={handleCategoryKeyDown}
@@ -373,8 +432,7 @@ export default function TransactionModal({
                       {filteredCategories.length === 0 ? (
                         <div
                           onClick={async () => {
-                            const saved =
-                              await saveCategoryToDBAndState(categoryInput);
+                            const saved = await saveCategoryToDB(categoryInput);
                             selectCategory(saved);
                           }}
                           className="px-3 py-2 text-xs text-emerald-600 font-bold hover:bg-emerald-50 cursor-pointer rounded-lg"
@@ -420,7 +478,9 @@ export default function TransactionModal({
 
                   <div className="max-h-28 overflow-y-auto space-y-1.5 pt-1 border-t border-slate-200/80">
                     {categories[type].map((cat, idx) => {
-                      const isDefault = defaultCategories[type].includes(cat);
+                      const isDefault = defaultCategories[type].some(
+                        (d) => d.toLowerCase() === cat.toLowerCase()
+                      );
                       return (
                         <div
                           key={idx}
@@ -429,7 +489,16 @@ export default function TransactionModal({
                           <span className="text-slate-700 font-medium">
                             {cat}
                           </span>
-                          {isDefault && (
+                          {!isDefault ? (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSpecificCategory(cat)}
+                              className="text-rose-500 hover:text-rose-700 font-bold text-xs"
+                              title="Hapus kategori ini"
+                            >
+                              ✕
+                            </button>
+                          ) : (
                             <span className="text-[9px] text-slate-300 italic">
                               Default
                             </span>

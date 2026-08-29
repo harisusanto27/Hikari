@@ -13,7 +13,8 @@ router.get("/", verifyToken, async (req, res) => {
       .eq("user_id", userId);
 
     if (error) throw error;
-    return res.json({ status: "Success", data });
+    // Pastikan mengembalikan array langsung dalam properti `data`
+    return res.json({ status: "Success", data: data || [] });
   } catch (err) {
     return res.status(500).json({ status: "Error", message: err.message });
   }
