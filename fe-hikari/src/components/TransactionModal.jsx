@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import API from "../api/axios";
 
 export default function TransactionModal({
   isOpen,
@@ -17,20 +18,8 @@ export default function TransactionModal({
   const [isEditCategoryMode, setIsEditCategoryMode] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
 
-  // Kategori bawaan (diberi proteksi agar tidak terhapus)
-  const defaultCategories = [
-    "Makanan & Minuman",
-    "Belanja",
-    "Transportasi",
-    "Tagihan & Hiburan",
-    "Gaji",
-    "Bonus",
-    "Freelance",
-    "Investasi",
-    "Lainnya",
-  ];
-
-  const [categories, setCategories] = useState({
+  // Kategori bawaan
+  const defaultCategories = {
     expense: [
       "Makanan & Minuman",
       "Belanja",
@@ -39,7 +28,45 @@ export default function TransactionModal({
       "Lainnya",
     ],
     income: ["Gaji", "Bonus", "Freelance", "Investasi", "Lainnya"],
-  });
+  };
+
+  const [categories, setCategories] = useState(defaultCategories);
+
+  // Load Kategori dari Database Supabase via Backend saat Modal dibuka
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const fetchCustomCategories = async () => {
+      try {
+        const res = await API.get("/api/categories");
+        const dbCategories = res.data?.data || res.data || [];
+
+        const customExpense = dbCategories
+          .filter((c) => c.type === "expense")
+          .map((c) => c.name);
+
+        const customIncome = dbCategories
+          .filter((c) => c.type === "income")
+          .map((c) => c.name);
+
+        setCategories({
+          expense: Array.from(
+            new Set([...defaultCategories.expense, ...customExpense]),
+          ),
+          income: Array.from(
+            new Set([...defaultCategories.income, ...customIncome]),
+          ),
+        });
+      } catch (err) {
+        console.error(
+          "Gagal mengambil kategori kustom dari DB, menggunakan default:",
+          err,
+        );
+      }
+    };
+
+    fetchCustomCategories();
+  }, [isOpen]);
 
   // State Autocomplete Kategori
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
@@ -89,15 +116,24 @@ export default function TransactionModal({
     }
   };
 
-  // Handle Simpan Kategori Baru (Mode Edit)
-  const handleSaveNewCategory = (e) => {
-    e.preventDefault();
+  // Handle Simpan Kategori Baru ke Database
+  const handleSaveNewCategory = async (e) => {
+    e?.preventDefault();
     if (!newCategoryName.trim()) return;
 
     const formattedCat =
       newCategoryName.charAt(0).toUpperCase() + newCategoryName.slice(1);
 
     if (!categories[type].includes(formattedCat)) {
+      try {
+        await API.post("/api/categories", {
+          name: formattedCat,
+          type: type,
+        });
+      } catch (err) {
+        console.error("Gagal menyimpan kategori ke DB:", err);
+      }
+
       setCategories((prev) => ({
         ...prev,
         [type]: [...prev[type], formattedCat],
@@ -106,20 +142,6 @@ export default function TransactionModal({
 
     setCategoryInput(formattedCat);
     setNewCategoryName("");
-  };
-
-  // Handle Hapus Kategori Spesifik (Mode Edit)
-  const handleDeleteSpecificCategory = (catToDelete) => {
-    const updatedList = categories[type].filter((cat) => cat !== catToDelete);
-
-    setCategories((prev) => ({
-      ...prev,
-      [type]: updatedList,
-    }));
-
-    if (categoryInput === catToDelete) {
-      setCategoryInput("");
-    }
   };
 
   // Handle Enter di Kolom Kategori
@@ -132,12 +154,10 @@ export default function TransactionModal({
         const formattedCat =
           categoryInput.charAt(0).toUpperCase() + categoryInput.slice(1);
         if (!categories[type].includes(formattedCat)) {
-          setCategories((prev) => ({
-            ...prev,
-            [type]: [...prev[type], formattedCat],
-          }));
+          handleSaveNewCategory();
+        } else {
+          selectCategory(formattedCat);
         }
-        selectCategory(formattedCat);
       }
     }
   };
@@ -152,8 +172,8 @@ export default function TransactionModal({
     }
   };
 
-  // Submit Transaksi Single ke Sesi
-  const handleAddSingle = (e) => {
+  // Submit Transaksi Single ke Sesi & Database
+  const handleAddSingle = async (e) => {
     e?.preventDefault();
 
     const finalCategory = categoryInput.trim()
@@ -162,15 +182,27 @@ export default function TransactionModal({
 
     if (!title || !amount || !date) return;
 
+    // Jika kategori baru, otomatis simpan ke database
     if (!categories[type].includes(finalCategory)) {
+      try {
+        await API.post("/api/categories", {
+          name: finalCategory,
+          type: type,
+        });
+      } catch (err) {
+        console.error("Gagal simpan kategori baru:", err);
+      }
+
       setCategories((prev) => ({
         ...prev,
         [type]: [...prev[type], finalCategory],
       }));
     }
 
+    const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
+
     const newTx = {
-      id: Date.now(),
+      user_id: savedUser.id || savedUser.user_id,
       type,
       date,
       category: finalCategory,
@@ -178,15 +210,38 @@ export default function TransactionModal({
       amount: Number(amount),
     };
 
-    onAddTransaction(newTx);
-    setSessionTransactions((prev) => [newTx, ...prev]);
+    try {
+      const response = await API.post("/api/transactions", newTx);
 
-    setTitle("");
-    setAmount("");
-    setCategoryInput("");
+      const responseData =
+        response.data?.data ||
+        response.data?.transaction ||
+        response.data ||
+        {};
 
-    if (titleInputRef.current) {
-      titleInputRef.current.focus();
+      const savedTx = {
+        ...newTx,
+        id: responseData.id || Date.now(),
+        title: responseData.title || newTx.title,
+        amount: Number(responseData.amount) || newTx.amount,
+        category: responseData.category || newTx.category,
+        date: responseData.date || newTx.date,
+        type: responseData.type || newTx.type,
+      };
+
+      onAddTransaction(savedTx);
+      setSessionTransactions((prev) => [savedTx, ...prev]);
+
+      setTitle("");
+      setAmount("");
+      setCategoryInput("");
+
+      if (titleInputRef.current) {
+        titleInputRef.current.focus();
+      }
+    } catch (error) {
+      console.error("Gagal menyimpan transaksi ke database:", error);
+      alert("Gagal menyimpan transaksi. Silakan cek koneksi/backend!");
     }
   };
 
@@ -202,11 +257,11 @@ export default function TransactionModal({
 
   const totalExpenseSession = sessionTransactions
     .filter((t) => t.type === "expense")
-    .reduce((acc, t) => acc + t.amount, 0);
+    .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
   const totalIncomeSession = sessionTransactions
     .filter((t) => t.type === "income")
-    .reduce((acc, t) => acc + t.amount, 0);
+    .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
@@ -233,7 +288,10 @@ export default function TransactionModal({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 overflow-y-auto pr-1">
           {/* KOLOM KIRI: FORM INPUT */}
           <form
-            onSubmit={handleAddSingle}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddSingle(e);
+            }}
             className="space-y-3.5 border-b md:border-b-0 md:border-r md:border-slate-100 md:pr-6 pb-4 md:pb-0"
           >
             {/* 1. Tipe Transaksi */}
@@ -280,7 +338,7 @@ export default function TransactionModal({
               />
             </div>
 
-            {/* 3. Kategori (Input Text + Fitur Edit Kategori Kembali) */}
+            {/* 3. Kategori */}
             <div className="relative" ref={categoryContainerRef}>
               <div className="flex justify-between items-center mb-1">
                 <label className="text-xs font-semibold text-slate-600">
@@ -299,7 +357,6 @@ export default function TransactionModal({
               </div>
 
               {!isEditCategoryMode ? (
-                /* INPUT AUTOCOMPLETE NORMAL */
                 <>
                   <input
                     ref={categoryInputRef}
@@ -318,7 +375,6 @@ export default function TransactionModal({
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium capitalize"
                   />
 
-                  {/* Popup Suggestion Dropdown */}
                   {isCategoryOpen && (
                     <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-40 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
                       {filteredCategories.length === 0 ? (
@@ -344,7 +400,6 @@ export default function TransactionModal({
                   )}
                 </>
               ) : (
-                /* PANEL EDIT KATEGORI (TAMBAH & HAPUS) */
                 <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl space-y-3 mt-1">
                   <div className="flex items-center space-x-2">
                     <input
@@ -365,7 +420,7 @@ export default function TransactionModal({
 
                   <div className="max-h-28 overflow-y-auto space-y-1.5 pt-1 border-t border-slate-200/80">
                     {categories[type].map((cat, idx) => {
-                      const isDefault = defaultCategories.includes(cat);
+                      const isDefault = defaultCategories[type].includes(cat);
                       return (
                         <div
                           key={idx}
@@ -374,16 +429,7 @@ export default function TransactionModal({
                           <span className="text-slate-700 font-medium">
                             {cat}
                           </span>
-                          {!isDefault ? (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSpecificCategory(cat)}
-                              className="text-rose-500 hover:text-rose-700 font-bold text-xs"
-                              title="Hapus kategori ini"
-                            >
-                              ✕
-                            </button>
-                          ) : (
+                          {isDefault && (
                             <span className="text-[9px] text-slate-300 italic">
                               Default
                             </span>
@@ -465,13 +511,15 @@ export default function TransactionModal({
                     Belum ada transaksi di-input pada sesi ini.
                   </div>
                 ) : (
-                  sessionTransactions.map((item) => (
+                  sessionTransactions.map((item, index) => (
                     <div
-                      key={item.id}
+                      key={item.id || index}
                       className="flex justify-between items-center p-2.5 bg-slate-50 border border-slate-200/60 rounded-xl text-xs"
                     >
                       <div>
-                        <p className="font-bold text-slate-800">{item.title}</p>
+                        <p className="font-bold text-slate-800">
+                          {item.title || "Tanpa Judul"}
+                        </p>
                         <p className="text-[10px] text-slate-400">
                           {item.category} • {item.date}
                         </p>
@@ -484,7 +532,7 @@ export default function TransactionModal({
                         }`}
                       >
                         {item.type === "expense" ? "-" : "+"} Rp{" "}
-                        {item.amount.toLocaleString("id-ID")}
+                        {(Number(item.amount) || 0).toLocaleString("id-ID")}
                       </span>
                     </div>
                   ))
