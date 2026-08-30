@@ -32,7 +32,6 @@ export default function TransactionModal({
     income: ["Gaji", "Bonus", "Freelance", "Investasi", "Lainnya"],
   };
 
-  // Helper Format Kapitalisasi (Setiap kata diawali huruf kapital)
   const formatCategoryName = (str) => {
     if (!str || !str.trim()) return "";
     return str
@@ -43,7 +42,6 @@ export default function TransactionModal({
       .join(" ");
   };
 
-  // Gabungkan Kategori Default & Kategori Custom dari Props App.jsx secara Instan
   const customExpense = customCategories
     .filter((c) => c.type === "expense")
     .map((c) => formatCategoryName(c.name));
@@ -69,6 +67,44 @@ export default function TransactionModal({
   const titleInputRef = useRef(null);
   const amountInputRef = useRef(null);
 
+  // Global Keyboard Shortcuts Listener (Aktif di Background)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e) => {
+      // Esc -> Tutup Modal
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleCloseModal();
+        return;
+      }
+
+      // Ctrl + Enter -> Selesai & Tutup Modal
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleCloseModal();
+        return;
+      }
+
+      // Alt + 1 -> Switch to Expense
+      if (e.altKey && (e.key === "1" || e.key === "e" || e.key === "E")) {
+        e.preventDefault();
+        handleTypeChange("expense");
+        return;
+      }
+
+      // Alt + 2 -> Switch to Income
+      if (e.altKey && (e.key === "2" || e.key === "i" || e.key === "I")) {
+        e.preventDefault();
+        handleTypeChange("income");
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
+
   // Autoclose dropdown jika klik di luar area modal
   useEffect(() => {
     function handleClickOutside(event) {
@@ -90,15 +126,16 @@ export default function TransactionModal({
     setCategoryInput("");
     setIsCategoryOpen(false);
     setIsEditCategoryMode(false);
+    if (categoryInputRef.current) {
+      categoryInputRef.current.focus();
+    }
   };
 
-  // Filter Kategori Berdasarkan Input
   const filteredCategories = categories[type].filter((cat) => {
     if (!categoryInput.trim()) return true;
     return cat.toLowerCase().includes(categoryInput.toLowerCase());
   });
 
-  // Select Kategori dari Dropdown
   const selectCategory = (catName) => {
     setCategoryInput(catName);
     setIsCategoryOpen(false);
@@ -107,11 +144,18 @@ export default function TransactionModal({
     }
   };
 
-  // Tambah Kategori Baru ke Backend & Refresh State Parent (App.jsx)
   const handleAddNewCategory = async (rawName) => {
-    if (!rawName || !rawName.trim()) return "";
+    if (!rawName || !rawName.trim()) return "Lainnya";
 
     const formatted = formatCategoryName(rawName);
+
+    const isAlreadyExist = categories[type].some(
+      (cat) => cat.toLowerCase() === formatted.toLowerCase()
+    );
+
+    if (isAlreadyExist) {
+      return formatted;
+    }
 
     try {
       await API.post("/api/categories", {
@@ -126,7 +170,6 @@ export default function TransactionModal({
     return formatted;
   };
 
-  // Hapus Kategori Spesifik dari Backend & Refresh State Parent
   const handleDeleteCategory = async (catToDelete) => {
     if (categoryInput.toLowerCase() === catToDelete.toLowerCase()) {
       setCategoryInput("");
@@ -140,28 +183,25 @@ export default function TransactionModal({
     }
   };
 
-  // Handle Enter di Kolom Kategori
   const handleCategoryKeyDown = async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (filteredCategories.length > 0 && categoryInput.trim()) {
-        const match = filteredCategories.find(
-          (c) => c.toLowerCase() === categoryInput.toLowerCase()
+      const trimmed = categoryInput.trim();
+      if (!trimmed) return;
+
+      if (filteredCategories.length > 0) {
+        const exactMatch = filteredCategories.find(
+          (c) => c.toLowerCase() === trimmed.toLowerCase()
         );
-        if (match) {
-          selectCategory(match);
-        } else {
-          const saved = await handleAddNewCategory(categoryInput);
-          selectCategory(saved);
-        }
-      } else if (categoryInput.trim()) {
-        const saved = await handleAddNewCategory(categoryInput);
+        const chosen = exactMatch || filteredCategories[0];
+        selectCategory(chosen);
+      } else {
+        const saved = await handleAddNewCategory(trimmed);
         selectCategory(saved);
       }
     }
   };
 
-  // Handle Enter di Kolom Keterangan -> Pindah ke Nominal
   const handleTitleKeyDown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -171,19 +211,27 @@ export default function TransactionModal({
     }
   };
 
-  // Submit Transaksi Single ke Sesi & Database
   const handleAddSingle = async (e) => {
     e?.preventDefault();
 
     if (!title || !amount || !date) return;
 
+    let userId = null;
+    try {
+      const savedUserStr = localStorage.getItem("user");
+      if (savedUserStr) {
+        const parsedUser = JSON.parse(savedUserStr);
+        userId = parsedUser.id || parsedUser.user_id;
+      }
+    } catch (err) {
+      console.error("Error parsing user localStorage:", err);
+    }
+
     const selectedCat = categoryInput.trim() ? categoryInput : "Lainnya";
     const finalCategory = await handleAddNewCategory(selectedCat);
 
-    const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
-
     const newTx = {
-      user_id: savedUser.id || savedUser.user_id,
+      ...(userId ? { user_id: userId } : {}),
       type,
       date,
       category: finalCategory,
@@ -194,17 +242,21 @@ export default function TransactionModal({
     try {
       const response = await API.post("/api/transactions", newTx);
 
-      const responseData =
-        response.data?.data || response.data?.transaction || response.data || {};
+      const rawData =
+        response.data?.data ||
+        response.data?.transaction ||
+        response.data ||
+        [];
+      const responseObj = Array.isArray(rawData) ? rawData[0] : rawData;
 
       const savedTx = {
         ...newTx,
-        id: responseData.id || Date.now(),
-        title: responseData.title || newTx.title,
-        amount: Number(responseData.amount) || newTx.amount,
-        category: responseData.category || newTx.category,
-        date: responseData.date || newTx.date,
-        type: responseData.type || newTx.type,
+        id: responseObj?.id || Date.now(),
+        title: responseObj?.title || newTx.title,
+        amount: Number(responseObj?.amount) || newTx.amount,
+        category: responseObj?.category || newTx.category,
+        date: responseObj?.date || newTx.date,
+        type: responseObj?.type || newTx.type,
       };
 
       onAddTransaction(savedTx);
@@ -214,12 +266,16 @@ export default function TransactionModal({
       setAmount("");
       setCategoryInput("");
 
-      if (titleInputRef.current) {
-        titleInputRef.current.focus();
+      if (categoryInputRef.current) {
+        categoryInputRef.current.focus();
       }
     } catch (error) {
-      console.error("Gagal simpan transaksi:", error);
-      alert("Gagal menyimpan transaksi!");
+      console.error("Gagal simpan transaksi ke DB:", error.response?.data || error.message);
+      const serverMessage =
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message;
+      alert(`Gagal menyimpan transaksi! (${serverMessage})`);
     }
   };
 
@@ -480,9 +536,9 @@ export default function TransactionModal({
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center space-x-1"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center"
               >
-                <span>+ Simpan ke Daftar Sesi (Enter)</span>
+                + Simpan ke Daftar Sesi (Enter)
               </button>
             </div>
           </form>

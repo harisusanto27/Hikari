@@ -48,7 +48,7 @@ export default function App() {
     checkAuth();
   }, []);
 
-  // Fetch Kategori Custom HANYA SETELAH USER TERAUTENTIKASI (user != null)
+  // Fetch Kategori Custom
   const fetchCategories = async () => {
     if (!user) return;
     try {
@@ -60,25 +60,7 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    if (user) {
-      fetchCategories();
-    }
-  }, [user]);
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setUser(null);
-    setCustomCategories([]);
-  };
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [location.pathname]);
-
-  // Transaksi diawali array kosong [] biar saldo Rp 0
+  // State Transaksi
   const [transactions, setTransactions] = useState(() => {
     const savedTx = localStorage.getItem("hikari_transactions");
     if (savedTx) {
@@ -90,6 +72,44 @@ export default function App() {
     }
     return [];
   });
+
+  // Fetch Transaksi dari Backend & Log Diagnosa
+  const fetchTransactions = async () => {
+    if (!user) return;
+    try {
+      const res = await API.get("/api/transactions");
+      console.log("--> Respon Data Transaksi dari DB:", res.data);
+
+      const list = res.data?.data || res.data || [];
+      setTransactions(list);
+    } catch (err) {
+      console.error(
+        "Gagal mengambil data transaksi dari database:",
+        err.response?.data || err.message,
+      );
+    }
+  };
+
+  // Fetch Kategori & Transaksi SETELAH USER TERAUTENTIKASI
+  useEffect(() => {
+    if (user) {
+      fetchCategories();
+      fetchTransactions();
+    }
+  }, [user]);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
+    setCustomCategories([]);
+    setTransactions([]);
+  };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [location.pathname]);
 
   useEffect(() => {
     localStorage.setItem("hikari_transactions", JSON.stringify(transactions));
@@ -107,15 +127,13 @@ export default function App() {
 
   const handleAddTransaction = (newTx) => {
     setTransactions((prev) => [newTx, ...prev]);
+    fetchTransactions();
   };
 
   // Hapus transaksi dari Database via Express Backend & Local State
   const handleDeleteTransaction = async (id) => {
     try {
-      // 1. Hit endpoint Express Backend
       await API.delete(`/api/transactions/${id}`);
-
-      // 2. Update state React jika backend berhasil menghapus
       setTransactions((prev) => prev.filter((t) => t.id !== id));
       console.log("Transaksi berhasil dihapus dari database!");
     } catch (err) {
@@ -130,10 +148,7 @@ export default function App() {
   // Edit transaksi di Database via Express Backend & Local State
   const handleEditTransaction = async (id, updatedFields) => {
     try {
-      // 1. Hit endpoint Express Backend
       await API.put(`/api/transactions/${id}`, updatedFields);
-
-      // 2. Update state React jika backend berhasil mengedit
       setTransactions((prev) =>
         prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)),
       );
