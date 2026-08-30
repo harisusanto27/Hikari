@@ -1,15 +1,26 @@
 import axios from "axios";
+import { supabase } from "../config/supabase"; // Sesuaikan path lokasi file supabaseClient lu
 
 const API = axios.create({
   baseURL: "https://hikari-rho.vercel.app",
 });
 
-// Interceptor agar Token selalu ter-update dari localStorage tiap kali request
+// Interceptor Async: Selalu ambil token SEGAR dari Supabase Session tiap ada request
 API.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+  async (config) => {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      // Utamakan token segar dari session Supabase, fallback ke localStorage jika session belum ready
+      const token = session?.access_token || localStorage.getItem("token");
+
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch (error) {
+      console.error("Gagal mengambil session token Supabase:", error);
     }
     return config;
   },

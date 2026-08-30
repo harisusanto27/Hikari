@@ -7,6 +7,26 @@ export default function Navbar({ user, onLogout }) {
 
   const isActive = (path) => location.pathname === path;
 
+  // Handler klik logo: Refresh halaman & kembali ke Section 1 Dashboard
+  const handleLogoClick = (e) => {
+    e.preventDefault();
+    if (location.pathname === "/") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.location.reload();
+    } else {
+      window.location.href = "/";
+    }
+  };
+
+  // Handler klik Dashboard: Scroll halus ke atas jika sudah berada di Dashboard
+  const handleDashboardClick = (e) => {
+    if (location.pathname === "/") {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setIsMobileMenuOpen(false);
+    }
+  };
+
   // Placeholder handler untuk integrasi Midtrans QRIS nantinya
   const handleTraktirKopi = () => {
     alert("Fitur Traktir Kopi via Midtrans QRIS segera hadir!");
@@ -17,8 +37,12 @@ export default function Navbar({ user, onLogout }) {
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
         <div className="flex justify-between items-center h-16">
           {/* LOGO */}
-          <Link to="/" className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-base shadow-sm">
+          <a
+            href="/"
+            onClick={handleLogoClick}
+            className="flex items-center space-x-2.5 group cursor-pointer"
+          >
+            <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-base shadow-sm group-hover:bg-emerald-600 transition-colors">
               H
             </div>
             <div>
@@ -34,13 +58,14 @@ export default function Navbar({ user, onLogout }) {
                 Catatan Keuangan & Laporan
               </p>
             </div>
-          </Link>
+          </a>
 
           {/* DESKTOP MENU (Layar Besar) */}
           <div className="hidden md:flex items-center space-x-7">
             {/* Navigasi Utama */}
             <Link
               to="/"
+              onClick={handleDashboardClick}
               className={`text-sm font-bold transition-colors ${
                 isActive("/")
                   ? "text-emerald-600"
@@ -60,7 +85,7 @@ export default function Navbar({ user, onLogout }) {
               Riwayat Transaksi
             </Link>
 
-            {/* Tombol Aksi Kanan (Traktir Kopi & Keluar paling ujung) */}
+            {/* Tombol Aksi Kanan (Traktir Kopi & Keluar) */}
             <div className="flex items-center space-x-3.5 pl-5 border-l border-slate-200">
               <button
                 onClick={handleTraktirKopi}
@@ -127,7 +152,7 @@ export default function Navbar({ user, onLogout }) {
         <div className="md:hidden absolute top-full left-0 right-0 bg-white border-b border-slate-200/80 shadow-lg px-4 pt-2 pb-4 space-y-2.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
           <Link
             to="/"
-            onClick={() => setIsMobileMenuOpen(false)}
+            onClick={handleDashboardClick}
             className={`block px-3.5 py-2.5 rounded-xl text-sm font-bold ${
               isActive("/")
                 ? "bg-emerald-50 text-emerald-700"

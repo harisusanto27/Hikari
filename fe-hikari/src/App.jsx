@@ -8,6 +8,7 @@ import SummaryCards from "./components/SummaryCards";
 import AnnualReport from "./components/AnnualReport";
 import TransactionHistory from "./components/TransactionHistory";
 import TransactionModal from "./components/TransactionModal";
+import Footer from "./components/Footer";
 import { supabase } from "./config/supabase";
 import API from "./api/axios";
 
@@ -18,34 +19,57 @@ export default function App() {
   const [customCategories, setCustomCategories] = useState([]);
   const location = useLocation();
 
-  // Cek Autentikasi (LocalStorage & Sesi Supabase Google OAuth)
+  // Cek Autentikasi & Listener Sesi Supabase (Auto-Sync & Auto-Refresh Token)
   useEffect(() => {
     const checkAuth = async () => {
+      // 1. Tampilkan data dari localStorage dulu agar loading cepat
       const savedUser = localStorage.getItem("user");
-      const token = localStorage.getItem("token");
-
-      if (savedUser && token) {
+      if (savedUser) {
         try {
           setUser(JSON.parse(savedUser));
-          setAuthLoading(false);
-          return;
         } catch (e) {
           console.error("Gagal parse user local", e);
         }
       }
 
+      // 2. Verifikasi sesi aktif & perbarui token dari Supabase
       const {
         data: { session },
       } = await supabase.auth.getSession();
+
       if (session?.user) {
         setUser(session.user);
         localStorage.setItem("token", session.access_token);
         localStorage.setItem("user", JSON.stringify(session.user));
+      } else if (!savedUser) {
+        setUser(null);
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
       }
+
       setAuthLoading(false);
     };
 
     checkAuth();
+
+    // 3. Listener otomatis jika token di-refresh oleh Supabase di background
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (session?.user) {
+          setUser(session.user);
+          localStorage.setItem("token", session.access_token);
+          localStorage.setItem("user", JSON.stringify(session.user));
+        } else if (event === "SIGNED_OUT") {
+          setUser(null);
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+        }
+      }
+    );
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
   }, []);
 
   // Fetch Kategori Custom
@@ -85,7 +109,7 @@ export default function App() {
     } catch (err) {
       console.error(
         "Gagal mengambil data transaksi dari database:",
-        err.response?.data || err.message,
+        err.response?.data || err.message
       );
     }
   };
@@ -139,7 +163,7 @@ export default function App() {
     } catch (err) {
       console.error(
         "Gagal menghapus transaksi dari database:",
-        err.response?.data?.message || err.message,
+        err.response?.data?.message || err.message
       );
       alert("Gagal menghapus data dari database.");
     }
@@ -150,12 +174,12 @@ export default function App() {
     try {
       await API.put(`/api/transactions/${id}`, updatedFields);
       setTransactions((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)),
+        prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t))
       );
     } catch (err) {
       console.error(
         "Gagal mengedit transaksi di database:",
-        err.response?.data?.message || err.message,
+        err.response?.data?.message || err.message
       );
       alert("Gagal mengedit data transaksi.");
     }
@@ -208,54 +232,63 @@ export default function App() {
     (user?.email ? user.email.split("@")[0] : "User");
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-24">
-      <Navbar user={user} onLogout={handleLogout} />
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans flex flex-col justify-between">
+      <div>
+        <Navbar user={user} onLogout={handleLogout} />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6">
-        <div
-          key={location.pathname}
-          className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-in-out"
-        >
-          <Routes location={location}>
-            <Route
-              path="/"
-              element={
-                <div className="space-y-16">
-                  <section className="min-h-[calc(100vh-140px)] flex flex-col justify-center pb-8">
-                    <HeroGreeting userName={displayName} />
-                    <BalanceCard
-                      totalBalance={totalBalance}
-                      onOpenModal={() => setIsModalOpen(true)}
-                      onScrollToSummary={scrollToSummary}
+        <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6">
+          <div
+            key={location.pathname}
+            className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-in-out"
+          >
+            <Routes location={location}>
+              <Route
+                path="/"
+                element={
+                  <div className="space-y-16">
+                    <section className="min-h-[calc(100vh-140px)] flex flex-col justify-center pb-8">
+                      <HeroGreeting userName={displayName} />
+                      <BalanceCard
+                        totalBalance={totalBalance}
+                        onOpenModal={() => setIsModalOpen(true)}
+                        onScrollToSummary={scrollToSummary}
+                      />
+                    </section>
+
+                    <section id="section-summary" className="scroll-mt-20 pt-2">
+                      <SummaryCards transactions={transactions} />
+                    </section>
+
+                    <section id="section-annual" className="pt-2">
+                      <AnnualReport transactions={transactions} />
+                    </section>
+                  </div>
+                }
+              />
+
+              <Route
+                path="/history"
+                element={
+                  <div className="pt-4">
+                    <TransactionHistory
+                      transactions={transactions}
+                      onDeleteTransaction={handleDeleteTransaction}
+                      onEditTransaction={handleEditTransaction}
                     />
-                  </section>
+                  </div>
+                }
+              />
+            </Routes>
+          </div>
+        </main>
+      </div>
 
-                  <section id="section-summary" className="scroll-mt-20 pt-2">
-                    <SummaryCards transactions={transactions} />
-                  </section>
-
-                  <section id="section-annual" className="pt-2">
-                    <AnnualReport transactions={transactions} />
-                  </section>
-                </div>
-              }
-            />
-
-            <Route
-              path="/history"
-              element={
-                <div className="pt-4">
-                  <TransactionHistory
-                    transactions={transactions}
-                    onDeleteTransaction={handleDeleteTransaction}
-                    onEditTransaction={handleEditTransaction}
-                  />
-                </div>
-              }
-            />
-          </Routes>
-        </div>
-      </main>
+      {/* Footer Komponen */}
+      <Footer
+        onTraktirKopi={() =>
+          alert("Fitur Traktir Kopi via Midtrans QRIS segera hadir!")
+        }
+      />
 
       <TransactionModal
         isOpen={isModalOpen}
