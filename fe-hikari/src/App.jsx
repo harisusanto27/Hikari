@@ -109,14 +109,41 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
-  const handleDeleteTransaction = (id) => {
-    setTransactions((prev) => prev.filter((t) => t.id !== id));
+  // Hapus transaksi dari Database via Express Backend & Local State
+  const handleDeleteTransaction = async (id) => {
+    try {
+      // 1. Hit endpoint Express Backend
+      await API.delete(`/api/transactions/${id}`);
+
+      // 2. Update state React jika backend berhasil menghapus
+      setTransactions((prev) => prev.filter((t) => t.id !== id));
+      console.log("Transaksi berhasil dihapus dari database!");
+    } catch (err) {
+      console.error(
+        "Gagal menghapus transaksi dari database:",
+        err.response?.data?.message || err.message,
+      );
+      alert("Gagal menghapus data dari database.");
+    }
   };
 
-  const handleEditTransaction = (id, updatedFields) => {
-    setTransactions((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)),
-    );
+  // Edit transaksi di Database via Express Backend & Local State
+  const handleEditTransaction = async (id, updatedFields) => {
+    try {
+      // 1. Hit endpoint Express Backend
+      await API.put(`/api/transactions/${id}`, updatedFields);
+
+      // 2. Update state React jika backend berhasil mengedit
+      setTransactions((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)),
+      );
+    } catch (err) {
+      console.error(
+        "Gagal mengedit transaksi di database:",
+        err.response?.data?.message || err.message,
+      );
+      alert("Gagal mengedit data transaksi.");
+    }
   };
 
   const scrollToSummary = () => {
