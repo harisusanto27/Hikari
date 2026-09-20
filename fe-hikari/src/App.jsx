@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Login from "./components/Login";
 import Navbar from "./components/Navbar";
+import TraktirPage from "./components/TraktirPage";
 import HeroGreeting from "./components/HeroGreeting";
 import BalanceCard from "./components/BalanceCard";
 import SummaryCards from "./components/SummaryCards";
@@ -64,7 +65,7 @@ export default function App() {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
         }
-      }
+      },
     );
 
     return () => {
@@ -109,7 +110,7 @@ export default function App() {
     } catch (err) {
       console.error(
         "Gagal mengambil data transaksi dari database:",
-        err.response?.data || err.message
+        err.response?.data || err.message,
       );
     }
   };
@@ -163,7 +164,7 @@ export default function App() {
     } catch (err) {
       console.error(
         "Gagal menghapus transaksi dari database:",
-        err.response?.data?.message || err.message
+        err.response?.data?.message || err.message,
       );
       alert("Gagal menghapus data dari database.");
     }
@@ -174,12 +175,12 @@ export default function App() {
     try {
       await API.put(`/api/transactions/${id}`, updatedFields);
       setTransactions((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t))
+        prev.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)),
       );
     } catch (err) {
       console.error(
         "Gagal mengedit transaksi di database:",
-        err.response?.data?.message || err.message
+        err.response?.data?.message || err.message,
       );
       alert("Gagal mengedit data transaksi.");
     }
@@ -278,6 +279,7 @@ export default function App() {
                   </div>
                 }
               />
+              <Route path="/traktir" element={<TraktirPage />} />
             </Routes>
           </div>
         </main>
@@ -285,9 +287,34 @@ export default function App() {
 
       {/* Footer Komponen */}
       <Footer
-        onTraktirKopi={() =>
-          alert("Fitur Traktir Kopi via Midtrans QRIS segera hadir!")
-        }
+        onTraktirKopi={async () => {
+          try {
+            // 1. Minta token ke backend lokal lu
+            const response = await axios.post(
+              "http://localhost:5000/api/traktir",
+            );
+            const snapToken = response.data.token;
+
+            // 2. Panggil popup Midtrans Snap
+            window.snap.pay(snapToken, {
+              onSuccess: function (result) {
+                alert("Wah, makasih banyak traktiran kopinya bro!");
+              },
+              onPending: function (result) {
+                alert("Sip, nunggu lu bayar nih...");
+              },
+              onError: function (result) {
+                alert("Yah, pembayarannya gagal.");
+              },
+              onClose: function () {
+                alert("Loh kok ditutup popup-nya? Gak jadi traktir ya?");
+              },
+            });
+          } catch (error) {
+            console.error("Gagal memuat Snap", error);
+            alert("Server lagi ngopi, coba lagi nanti!");
+          }
+        }}
       />
 
       <TransactionModal

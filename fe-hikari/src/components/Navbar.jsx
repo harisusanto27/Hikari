@@ -1,11 +1,13 @@
 import React, { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 export default function Navbar({ user, onLogout }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const location = useLocation();
 
   const isActive = (path) => location.pathname === path;
+
+  const navigate = useNavigate();
 
   // Handler klik logo: Refresh halaman & kembali ke Section 1 Dashboard
   const handleLogoClick = (e) => {
@@ -29,7 +31,7 @@ export default function Navbar({ user, onLogout }) {
 
   // Placeholder handler untuk integrasi Midtrans QRIS nantinya
   const handleTraktirKopi = () => {
-    alert("Fitur Traktir Kopi via Midtrans QRIS segera hadir!");
+    navigate("/traktir");
   };
 
   return (

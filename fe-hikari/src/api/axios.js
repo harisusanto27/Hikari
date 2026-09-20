@@ -2,7 +2,7 @@ import axios from "axios";
 import { supabase } from "../config/supabase"; // Sesuaikan path lokasi file supabaseClient lu
 
 const API = axios.create({
-  baseURL: "https://hikari-rho.vercel.app",
+  baseURL: import.meta.env.VITE_API_URL,
 });
 
 // Interceptor Async: Selalu ambil token SEGAR dari Supabase Session tiap ada request
