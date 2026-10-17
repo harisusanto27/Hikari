@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 // Import gambar QRIS DANA lu (pastikan ekstensi sesuai: .jpeg atau .png)
-import qrisImage from "../assets/qris-dana.jpeg"; 
+import qrisImage from "../assets/qris-dana.jpeg";
 
 export default function TraktirPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [showQR, setShowQR] = useState(false);
 
@@ -15,7 +15,7 @@ export default function TraktirPage() {
     setIsProcessing(true);
 
     try {
-      // Nanti kalau API backend lu udah siap buat nyimpen data donatur, 
+      // Nanti kalau API backend lu udah siap buat nyimpen data donatur,
       // lu tinggal uncomment bagian ini:
       /*
       await API.post("/api/traktir", {
@@ -24,13 +24,12 @@ export default function TraktirPage() {
         message: message,
       });
       */
-      
+
       // Simulasi jeda loading sebentar sebelum nampilin QRIS
       setTimeout(() => {
         setShowQR(true);
         setIsProcessing(false);
       }, 500);
-
     } catch (error) {
       console.error("Gagal memproses", error);
       alert("Waduh, server lagi ngopi, coba lagi nanti!");
@@ -49,33 +48,39 @@ export default function TraktirPage() {
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md mx-auto bg-white rounded-3xl shadow-xl overflow-hidden">
-        
         {/* Header Section */}
         <div className="bg-slate-900 px-6 py-8 text-center">
           <h2 className="text-3xl font-black text-white mb-2">
             Traktir Kopi ☕
           </h2>
           <p className="text-slate-300 text-sm">
-            Dukung developer Hikari Finance agar terus semangat ngoding dan update fitur!
+            Dukung developer Hikari Finance agar terus semangat ngoding dan
+            update fitur!
           </p>
         </div>
 
         {showQR ? (
           // --- LAYAR TAMPILAN QRIS (UKURAN FULL) ---
           <div className="p-6 sm:p-8 text-center animate-fade-in">
-            <h3 className="text-2xl font-bold text-slate-800 mb-4">Scan QRIS Berikut</h3>
-            
+            <h3 className="text-2xl font-bold text-slate-800 mb-4">
+              Scan QRIS Berikut
+            </h3>
+
             {/* Container Gambar Diperbesar */}
             <div className="bg-slate-100 p-3 rounded-2xl inline-block mb-4 w-full border border-slate-200 shadow-sm">
-              <img 
-                src={qrisImage} 
-                alt="QRIS DANA Hikari Finance" 
+              <img
+                src={qrisImage}
+                alt="QRIS DANA Hikari Finance"
                 className="w-full h-auto object-contain rounded-xl"
               />
             </div>
-            
+
             <p className="text-sm text-slate-600 mb-6">
-              Buka aplikasi DANA / m-Banking kamu, scan QR di atas, lalu <span className="font-bold text-slate-900">masukkan nominal secara manual</span>.
+              Buka aplikasi DANA / m-Banking kamu, scan QR di atas, lalu{" "}
+              <span className="font-bold text-slate-900">
+                masukkan nominal secara manual
+              </span>
+              .
             </p>
 
             <div className="space-y-3">
@@ -86,8 +91,18 @@ export default function TraktirPage() {
                 className="flex justify-center items-center w-full py-3.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200"
               >
                 {/* Ikon Download */}
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                <svg
+                  className="w-5 h-5 mr-2"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.5}
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                  />
                 </svg>
                 Download Gambar QRIS
               </a>
@@ -105,7 +120,6 @@ export default function TraktirPage() {
           // --- LAYAR FORM INPUT DATA DIRI ---
           <div className="p-6 sm:p-8">
             <form onSubmit={processTraktir} className="space-y-5">
-              
               {/* Input Nama */}
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">
@@ -116,7 +130,7 @@ export default function TraktirPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:outline-none focus:border-slate-900 font-medium text-slate-800"
-                  placeholder="Misal: John Doe"
+                  placeholder="Misal: Ari ganteng"
                   required
                 />
               </div>
@@ -131,7 +145,7 @@ export default function TraktirPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:outline-none focus:border-slate-900 font-medium text-slate-800"
-                  placeholder="john@example.com"
+                  placeholder="argan@example.com"
                   required
                 />
               </div>
