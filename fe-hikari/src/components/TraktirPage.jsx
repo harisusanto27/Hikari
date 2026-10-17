@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 // Import gambar QRIS DANA lu (pastikan ekstensi sesuai: .jpeg atau .png)
 import qrisImage from "../assets/qris-dana.jpeg";
 
@@ -10,20 +10,27 @@ export default function TraktirPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [showQR, setShowQR] = useState(false);
 
+  // Buat referensi untuk memindahkan fokus kursor
+  const emailRef = useRef(null);
+  const messageRef = useRef(null);
+
   const processTraktir = async (e) => {
     e.preventDefault();
     setIsProcessing(true);
 
     try {
-      // Nanti kalau API backend lu udah siap buat nyimpen data donatur,
-      // lu tinggal uncomment bagian ini:
-      /*
-      await API.post("/api/traktir", {
-        name: name,
-        email: email,
-        message: message,
+      // 1. Tembak data form langsung ke Formspree (GANTI URL-NYA)
+      await fetch("https://formspree.io/f/xbgdwjze", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          Nama: name,
+          Email: email,
+          Pesan: message,
+        }),
       });
-      */
 
       // Simulasi jeda loading sebentar sebelum nampilin QRIS
       setTimeout(() => {
@@ -43,6 +50,32 @@ export default function TraktirPage() {
     setName("");
     setEmail("");
     setMessage("");
+  };
+
+  // Fungsi untuk menangani Enter di kolom Nama
+  const handleNameKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault(); // Cegah form submit
+      emailRef.current?.focus(); // Pindah ke email
+    }
+  };
+
+  // Fungsi untuk menangani Enter di kolom Email
+  const handleEmailKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault(); // Cegah form submit
+      messageRef.current?.focus(); // Pindah ke textarea pesan
+    }
+  };
+
+  // Fungsi untuk menangani Enter di kolom Pesan
+  const handleMessageKeyDown = (e) => {
+    // Kalau user tekan Enter (tanpa tombol Shift)
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault(); // Cegah textarea bikin baris baru
+      // Eksekusi klik otomatis pada tombol submit form
+      e.target.form.requestSubmit();
+    }
   };
 
   return (
@@ -129,6 +162,7 @@ export default function TraktirPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  onKeyDown={handleNameKeyDown}
                   className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:outline-none focus:border-slate-900 font-medium text-slate-800"
                   placeholder="Misal: Ari ganteng"
                   required
@@ -143,7 +177,9 @@ export default function TraktirPage() {
                 <input
                   type="email"
                   value={email}
+                  ref={emailRef}
                   onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={handleEmailKeyDown}
                   className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:outline-none focus:border-slate-900 font-medium text-slate-800"
                   placeholder="argan@example.com"
                   required
@@ -157,7 +193,9 @@ export default function TraktirPage() {
                 </label>
                 <textarea
                   value={message}
+                  ref={messageRef}
                   onChange={(e) => setMessage(e.target.value)}
+                  onKeyDown={handleMessageKeyDown}
                   rows="3"
                   className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:outline-none focus:border-slate-900 text-slate-700 resize-none"
                   placeholder="Semangat terus ngodingnya bang!"
