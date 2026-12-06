@@ -2,7 +2,7 @@ import axios from "axios";
 import { supabase } from "../config/supabase"; // Sesuaikan path lokasi file supabaseClient lu
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000",
 });
 
 // Interceptor Async: Selalu ambil token SEGAR dari Supabase Session tiap ada request

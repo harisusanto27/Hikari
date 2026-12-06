@@ -30,7 +30,7 @@ export default function Login({ onLoginSuccess }) {
     setErrorMsg("");
     setLoading(true);
 
-    const endpoint = isRegister ? "/auth/register" : "/auth/login";
+    const endpoint = isRegister ? "/api/auth/register" : "/api/auth/login";
 
     try {
       const res = await API.post(endpoint, { email, password });
